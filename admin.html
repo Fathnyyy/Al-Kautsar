@@ -227,6 +227,29 @@
         document.addEventListener('DOMContentLoaded', () => {
             const API_URL = ''; // Same origin
 
+            // Compress image client-side to avoid Vercel payload limits
+            function compressImage(file, maxWidth = 1280, quality = 0.75) {
+                return new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onerror = reject;
+                    reader.onload = (e) => {
+                        const img = new Image();
+                        img.onerror = reject;
+                        img.onload = () => {
+                            const scale = Math.min(1, maxWidth / img.width);
+                            const canvas = document.createElement('canvas');
+                            canvas.width = Math.round(img.width * scale);
+                            canvas.height = Math.round(img.height * scale);
+                            const ctx = canvas.getContext('2d');
+                            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                            resolve(canvas.toDataURL('image/jpeg', quality));
+                        };
+                        img.src = e.target.result;
+                    };
+                    reader.readAsDataURL(file);
+                });
+            }
+
             const loginSection = document.getElementById('login-section');
             const dashboardSection = document.getElementById('dashboard-section');
             const loginForm = document.getElementById('login-form');
@@ -443,15 +466,9 @@
                 try {
                     let finalImage = image;
 
-                    // Compute Base64 if a new file is provided
+                    // Compute Base64 if a new file is provided (compressed for Vercel limits)
                     if (imageFile) {
-                        const base64Image = await new Promise((resolve, reject) => {
-                            const reader = new FileReader();
-                            reader.readAsDataURL(imageFile);
-                            reader.onload = () => resolve(reader.result);
-                            reader.onerror = error => reject(error);
-                        });
-                        finalImage = base64Image;
+                        finalImage = await compressImage(imageFile);
                     }
 
                     if (!id && !finalImage) {
@@ -558,14 +575,7 @@
                 }
 
                 try {
-                    const base64Image = await new Promise((resolve, reject) => {
-                        const reader = new FileReader();
-                        reader.readAsDataURL(imageFile);
-                        reader.onload = () => resolve(reader.result);
-                        reader.onerror = error => reject(error);
-                    });
-
-                    const url = base64Image;
+                    const url = await compressImage(imageFile);
 
                     const response = await fetch(`${API_URL}/api/gallery`, {
                         method: 'POST',

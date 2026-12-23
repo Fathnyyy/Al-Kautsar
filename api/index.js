@@ -103,8 +103,24 @@ async function initDatabase() {
     }
 }
 
-// Initialize database
-initDatabase();
+// Initialize database (memoized for serverless cold starts)
+let dbReady;
+function ensureDb() {
+    if (!dbReady) dbReady = initDatabase();
+    return dbReady;
+}
+
+// Ensure DB is ready before handling API requests
+app.use('/api', async (req, res, next) => {
+    try {
+        await ensureDb();
+        next();
+    } catch (err) {
+        dbReady = null; // allow retry on next request
+        console.error('Database init failed:', err.message);
+        res.status(500).json({ error: 'Database initialization failed' });
+    }
+});
 
 // --- API Endpoints ---
 
